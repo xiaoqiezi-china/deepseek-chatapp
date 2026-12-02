@@ -698,3 +698,55 @@ export const IconArrowDownOutline16 = () => (
     />
   </svg>
 )
+
+
+/** 圆圈内一个十字：输入框的「添加」入口 */
+export const IconPlusCircleOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="8" cy="8" r="6.4" stroke="currentColor" strokeWidth="1.2" />
+    <path d="M8 5V11M5 8H11" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+)
+
+export const IconImageOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect x="1.6" y="2.6" width="12.8" height="10.8" rx="2.4" stroke="currentColor" strokeWidth="1.2" />
+    <circle cx="5.6" cy="6.2" r="1.2" stroke="currentColor" strokeWidth="1.1" />
+    <path d="M2.4 11.6L5.8 8.4L8.4 10.8L11 8.2L13.8 10.9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
+export const IconFileOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M4 1.8H9.2L12.6 5.2V13C12.6 13.6627 12.0627 14.2 11.4 14.2H4.6C3.93726 14.2 3.4 13.6627 3.4 13V2.4C3.4 2.06863 3.66863 1.8 4 1.8Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+    <path d="M9 1.8V5.4H12.6" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+  </svg>
+)
+
+export const IconRotateOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M13.2 8C13.2 10.8719 10.8719 13.2 8 13.2C5.12812 13.2 2.8 10.8719 2.8 8C2.8 5.12812 5.12812 2.8 8 2.8C9.6 2.8 11.03 3.52 12 4.62" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    <path d="M12.4 1.6V4.8H9.2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
+export const IconDrawOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M2.2 13.8L3 10.4L10.6 2.8C11.1427 2.25736 12.0573 2.25736 12.6 2.8L13.2 3.4C13.7426 3.94264 13.7426 4.85736 13.2 5.4L5.6 13L2.2 13.8Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+  </svg>
+)
+
+export const IconUndoOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M6 4.5L2.5 8L6 11.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M2.5 8H9.5C11.433 8 13 9.567 13 11.5V12.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+)
+
+export const IconCoinsOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <ellipse cx="8" cy="4.4" rx="5" ry="2.1" stroke="currentColor" strokeWidth="1.2" />
+    <path d="M3 4.4V7.8C3 8.96 5.24 9.9 8 9.9C10.76 9.9 13 8.96 13 7.8V4.4" stroke="currentColor" strokeWidth="1.2" />
+    <path d="M3 7.8V11.4C3 12.56 5.24 13.5 8 13.5C10.76 13.5 13 12.56 13 11.4V7.8" stroke="currentColor" strokeWidth="1.2" />
+  </svg>
+)

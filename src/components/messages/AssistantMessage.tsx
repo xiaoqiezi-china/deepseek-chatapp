@@ -2,7 +2,12 @@ import { useTranslate } from '../../i18n/index.js'
 import { useIsMobile } from '../../app/viewport.js'
 import clsx from 'clsx'
 import { memo, useLayoutEffect, useRef, useState } from 'react'
-import { IconEditOutline16, IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
+import {
+  IconCoinsOutline16,
+  IconEditOutline16,
+  IconRefreshOutline16,
+  IconWarningOutline16,
+} from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
 import { continueReply, editReply, regenerateReply } from '../../services/chat/store.js'
@@ -15,6 +20,7 @@ import { Markdown } from '../markdown/Markdown.js'
 import { SiteThumbnails } from '../search/SiteLogo.js'
 import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js'
 import { ReadAloudButton } from './ReadAloudButton.js'
+import { UsagePanel } from './UsagePanel.js'
 import { CopyButton } from './CopyButton.js'
 import { ReplyArea } from './ReplyArea.js'
 import { useReplyView } from './useReplyView.js'
@@ -48,6 +54,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   const isMobile = useIsMobile()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
+  const [usageAnchor, setUsageAnchor] = useState<HTMLElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const view = useReplyView(message, streaming)
@@ -207,6 +214,9 @@ export const AssistantMessage = memo(function AssistantMessage({
           </span>
         </div>
       ) : null}
+      {usageAnchor ? (
+        <UsagePanel message={message} anchor={usageAnchor} onClose={() => setUsageAnchor(null)} />
+      ) : null}
       {streaming ? null : (
         <div className={styles.bottom}>
           <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
@@ -214,6 +224,14 @@ export const AssistantMessage = memo(function AssistantMessage({
             {copyText ? <CopyButton text={copyText} /> : null}
             {responseText && !refused ? (
               <ReadAloudButton messageId={message.id} text={responseText} />
+            ) : null}
+            {message.usage ? (
+              <IconButton
+                icon={<IconCoinsOutline16 />}
+                tooltip={t('usageTitle')}
+                tooltipPlacement="bottom"
+                onClick={(event) => setUsageAnchor(event.currentTarget)}
+              />
             ) : null}
             <IconButton
               icon={<IconEditOutline16 />}

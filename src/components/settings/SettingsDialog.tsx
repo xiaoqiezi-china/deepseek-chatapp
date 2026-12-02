@@ -41,6 +41,8 @@ import { classifyApiError } from '../../services/api/errors.js'
 import { DeepSeekWhaleIcon } from '../base/icons.js'
 import { IconAccountOutline16 } from '../base/icons.js'
 import { openAccountDialog } from '../account/accountState.js'
+import { loadUsageSummary, type UsageSummary } from '../../services/usage/summary.js'
+import { PEAK_PRICE, formatCost, formatTokens } from '../../services/usage/pricing.js'
 import {  setSystemPrompt,
   setSystemPromptMode,
   useSettings,
@@ -684,6 +686,7 @@ const AccountSetting = () => {
   const [info, setInfo] = useState<{ balance: BalanceInfo[]; available: boolean | null; models: ModelInfo[] } | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const usage = useUsageSummary(apiKey)
 
   const load = async (key: string) => {
     setLoading(true)
@@ -717,11 +720,13 @@ const AccountSetting = () => {
     )
   }
 
-  // 已登录：账户余额与模型
+  // 已登录：累计消耗、账户余额与模型
   return (
     <div className={styles.accountContent}>
       {loading ? <div className={styles.accountStatus}>{t('accountLoading')}</div> : null}
       {error ? <div className={styles.error}>{error}</div> : null}
+      <div className={styles.accountSectionTitle}>{t('usageTitle')}</div>
+      <UsageSummaryRows summary={usage.summary} loading={usage.loading} />
       {info ? (
         <>
           <div className={styles.accountSectionTitle}>{t('accountBalanceSection')}</div>
@@ -757,6 +762,66 @@ const AccountSetting = () => {
   )
 }
 
+
+/** 累计消耗：设置页打开期间本地会话有变化时重新汇总 */
+const useUsageSummary = (apiKey: string | null) => {
+  const [summary, setSummary] = useState<UsageSummary | null>(null)
+  const [loading, setLoading] = useState(false)
+  const sessionCount = useChatStore((state) => state.sessions.length)
+  const updatedAt = useChatStore((state) => state.sessions[0]?.updatedAt)
+  useEffect(() => {
+    if (!apiKey) {
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    void loadUsageSummary().then((result) => {
+      if (!cancelled) {
+        setSummary(result)
+        setLoading(false)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [apiKey, sessionCount, updatedAt])
+  return { summary, loading }
+}
+
+const UsageSummaryRows = ({ summary, loading }: { summary: UsageSummary | null; loading: boolean }) => {
+  const t = useTranslate()
+  if (!summary && loading) {
+    return <div className={styles.accountStatus}>{t('accountLoading')}</div>
+  }
+  if (!summary) {
+    return null
+  }
+  return (
+    <>
+      <div className={styles.usageTotal}>
+        <span className={styles.usageTotalValue}>{formatCost(summary.total)}</span>
+        <span className={styles.usageTotalUnit}>元</span>
+      </div>
+      <div className={styles.accountRow}>
+        <span>{t('usageRequests')}</span>
+        <span className={styles.accountValue}>{summary.peakRequests > 0 ? t('usagePeakOffPeakCount', { peak: summary.peakRequests, off: summary.requests - summary.peakRequests }) : formatTokens(summary.requests)}</span>
+      </div>
+      <div className={styles.accountRow}>
+        <span>{t('usageCacheMiss')}</span>
+        <span className={styles.accountValue}>{formatTokens(summary.inputTokens)} tokens</span>
+      </div>
+      <div className={styles.accountRow}>
+        <span>{t('usageCacheHit')}</span>
+        <span className={styles.accountValue}>{formatTokens(summary.cacheHitTokens)} tokens</span>
+      </div>
+      <div className={styles.accountRow}>
+        <span>{t('usageOutput')}</span>
+        <span className={styles.accountValue}>{formatTokens(summary.outputTokens)} tokens</span>
+      </div>
+      <div className={styles.usageNote}>{t('usageSummaryNote', { peak: PEAK_PRICE.cacheMiss, off: PEAK_PRICE.cacheMiss / 2 })}</div>
+    </>
+  )
+}
 
 /** 模型来源：DeepSeek 固定 deepseek-flash；选择其他时配置第三方 Chat Completions。 */
 const ModelSetting = () => {

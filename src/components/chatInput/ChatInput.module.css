@@ -266,12 +266,36 @@
   display: none;
 }
 
+.toggleText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 18px;
+}
+
+/* 移动端开关下方的一行说明，与官方客户端一致 */
+.toggleHint {
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+.selected .toggleHint {
+  color: var(--dsw-alias-brand-text);
+}
+
+.collapsedToggles .toggleHint {
+  display: none;
+}
+
 .toggle {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   height: 34px;
   padding: 0 12px;
   border-radius: 18px;
@@ -339,5 +363,18 @@
   &.disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+}
+
+/* 移动端：图标 + 名称 + 说明两行，按钮改为胶囊 */
+@media not all and (min-width: 768px) {
+  .toggle {
+    height: auto;
+    min-height: 44px;
+    padding: 6px 12px;
+  }
+
+  .toggleText {
+    gap: 1px;
   }
 }

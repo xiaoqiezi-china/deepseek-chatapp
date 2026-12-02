@@ -1,5 +1,5 @@
 /**
- * 拍照：Android 走系统相机（Capacitor Camera），其余环境用实时预览或 capture 输入。
+ * 拍照与选图：Android 走系统相机 / 系统相册（Capacitor Camera），其余环境用实时预览或 capture 输入。
  */
 type CapWindow = Window & {
   Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string }
@@ -19,6 +19,21 @@ export const isNativeAndroid = (): boolean =>
 export const canUseLiveCamera = (): boolean =>
   typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function'
 
+/** Capacitor 返回的照片转成 File；没有 webPath 时返回 null */
+const photoToFile = async (
+  photo: { webPath?: string | null; format?: string }
+): Promise<File | null> => {
+  if (!photo.webPath) {
+    return null
+  }
+  const response = await fetch(photo.webPath)
+  const blob = await response.blob()
+  const ext = photo.format === 'png' ? 'png' : 'jpg'
+  return new File([blob], `photo-${Date.now()}.${ext}`, {
+    type: blob.type || (ext === 'png' ? 'image/png' : 'image/jpeg'),
+  })
+}
+
 /** 调起系统相机拍照；非 Android 原生环境返回 null，由调用方回退 */
 export const captureWithNativeCamera = async (): Promise<File | null> => {
   if (!isNativeAndroid()) {
@@ -33,15 +48,23 @@ export const captureWithNativeCamera = async (): Promise<File | null> => {
     correctOrientation: true,
     saveToGallery: false,
   })
-  if (!photo.webPath) {
+  return photoToFile(photo)
+}
+
+/** 从系统相册选一张图片；非 Android 原生环境返回 null，由调用方回退 */
+export const pickFromNativeGallery = async (): Promise<File | null> => {
+  if (!isNativeAndroid()) {
     return null
   }
-  const response = await fetch(photo.webPath)
-  const blob = await response.blob()
-  const ext = photo.format === 'png' ? 'png' : 'jpg'
-  return new File([blob], `photo-${Date.now()}.${ext}`, {
-    type: blob.type || (ext === 'png' ? 'image/png' : 'image/jpeg'),
+  const { Camera, CameraResultType, CameraSource } = await import('@capacitor/camera')
+  const photo = await Camera.getPhoto({
+    source: CameraSource.Photos,
+    resultType: CameraResultType.Uri,
+    quality: 92,
+    width: 2560,
+    correctOrientation: true,
   })
+  return photoToFile(photo)
 }
 
 /** 把实时预览的当前帧截成图片文件 */

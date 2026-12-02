@@ -33,6 +33,7 @@ import { stopReadAloud } from '../services/speech/readAloud.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { closeMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
 import { MobileSider, Sider } from '../components/sider/Sider.js'
+import { closeTopModal } from '../components/base/Modal.js'
 import styles from './App.module.css'
 
 export const App = () => {
@@ -91,9 +92,13 @@ export const App = () => {
     let disposed = false
     let remove: (() => void) | undefined
     void import('@capacitor/app').then(async ({ App: CapacitorApp }) => {
+      // 返回的顺序：图片预览 -> 最上层弹窗（设置、确认框、编辑器等）-> 侧边栏抽屉 -> 系统默认
       const listener = await CapacitorApp.addListener('backButton', ({ canGoBack }) => {
         if (useAttachmentPreview.getState().preview) {
           closeAttachmentPreview()
+          return
+        }
+        if (closeTopModal()) {
           return
         }
         if (useMobileSider.getState().open) {

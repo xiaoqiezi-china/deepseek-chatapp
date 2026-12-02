@@ -27,6 +27,19 @@
   display: block;
 }
 
+/* 前置摄像头按镜像显示，和系统相机一致 */
+.videoFront {
+  transform: scaleX(-1);
+}
+
+.flip {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  color: #fff;
+  background-color: rgba(0, 0, 0, 0.4);
+}
+
 .error {
   position: absolute;
   inset: 0;

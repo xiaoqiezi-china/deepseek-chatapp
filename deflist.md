@@ -45,6 +45,13 @@
 - ZIP 写 / writeArchive | src/services/chat/history/zipWriter.ts::writeArchive | 可用 | 一次性在内存组装，超限抛 ArchiveLimitError
 - 归档转本地会话 | src/services/chat/history/toLocal.ts::toLocalSession | 可用 | 仅接受 v3 格式，图片以路径映射返回
 
+## 用量与计价
+
+- 峰谷判定 / isPeakTime | src/services/usage/pricing.ts::isPeakTime | 可用 | 北京时间工作日 9-12 / 14-18 为高峰；节假日表只到 2027 年
+- 单条回复费用 / costOf | src/services/usage/pricing.ts::costOf | 可用 | 只按 deepseek-flash 价目，第三方模型不适用
+- 全部会话用量汇总 / loadUsageSummary | src/services/usage/summary.ts::loadUsageSummary | 可用 | 会遍历加载所有未缓存会话，大历史下有一定 IO；单个会话失败静默跳过
+- 关闭最上层弹窗 / closeTopModal | src/components/base/Modal.tsx::closeTopModal | 可用 | 触发的是 Modal 自带的 180ms 退场动画，不立即卸载
+
 ## 更新与工具
 
 - 版本比较 / compareVersion | src/services/updater.ts::compareVersion | 可用 | 非数字段被忽略，只比较数字位

@@ -2,7 +2,6 @@ import clsx from 'clsx'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   IconGlobeLanguageOutline14,
-  IconPaperclipOutline16,
   IconSendOutline16,
   IconStopFill16,
   IconThinkOutline14,
@@ -21,15 +20,14 @@ import {
   useDrafts,
 } from '../../services/chat/drafts.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
-import { IconButton } from '../base/IconButton.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { ensureCanSend, requireDeepSeekKey } from '../account/accountState.js'
 import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
-import { ACCEPT, useUploads } from '../../services/attachments.js'
+import { useUploads } from '../../services/attachments.js'
 import { DraftAttachments } from './DraftAttachments.js'
-import { CameraButton } from './CameraButton.js'
-import { CropDialog } from '../attachments/CropDialog.js'
+import { AddButton } from './AddButton.js'
+import { ImageEditor } from '../attachments/ImageEditor.js'
 import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
@@ -55,7 +53,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const importingHistory = useChatStore((state) => state.importingHistory)
   const isMobile = useIsMobile()
   const search = useSettings((state) => state.search)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const [photo, setPhoto] = useState<File | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
@@ -220,7 +217,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               onClick={() => setThinking(!thinking)}
             >
               <IconThinkOutline14 />
-              <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
+              <span className={styles.toggleText}>
+                <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
+                {isMobile ? (
+                  <span className={styles.toggleHint}>{t('deactivatedThinkTooltip')}</span>
+                ) : null}
+              </span>
             </button>
           </Tooltip>
           <Tooltip content={t('deactivatedSearchTooltip')}>
@@ -236,7 +238,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               }}
             >
               <IconGlobeLanguageOutline14 />
-              <span className={styles.toggleLabel}>{t('search')}</span>
+              <span className={styles.toggleText}>
+                <span className={styles.toggleLabel}>{t('search')}</span>
+                {isMobile ? (
+                  <span className={styles.toggleHint}>{t('deactivatedSearchTooltip')}</span>
+                ) : null}
+              </span>
             </button>
           </Tooltip>
         </div>
@@ -254,28 +261,16 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               }
             }}
           />
-          <CameraButton
+          <AddButton
             disabled={importingHistory}
             beforeOpen={() => requireDeepSeekKey('attachment')}
-            onCapture={(file) => setPhoto(file)}
-          />
-          <IconButton
-            size="m"
-            tone="primary"
-            icon={<IconPaperclipOutline16 />}
-            tooltip={t('uploadFile')}
-            disabled={importingHistory}
-            onClick={() => requireDeepSeekKey('attachment') && fileInputRef.current?.click()}
-          />
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            hidden
-            accept={ACCEPT}
-            onChange={(event) => {
-              acceptFiles(Array.from(event.target.files ?? []))
-              event.target.value = ''
+            onFiles={(files) => {
+              // 单张图片先进编辑器；多选文件与文档直接加入草稿
+              if (files.length === 1 && files[0].type.startsWith('image/')) {
+                setPhoto(files[0])
+              } else {
+                acceptFiles(files)
+              }
             }}
           />
           {streaming && sessionId ? (
@@ -304,12 +299,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         </div>
       </div>
       {photo ? (
-        <CropDialog
+        <ImageEditor
           file={photo}
           onCancel={() => setPhoto(null)}
-          onConfirm={(cropped) => {
+          onConfirm={(edited) => {
             setPhoto(null)
-            acceptFiles([cropped])
+            acceptFiles([edited])
           }}
         />
       ) : null}

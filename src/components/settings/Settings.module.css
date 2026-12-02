@@ -636,6 +636,33 @@
   margin-top: 12px;
 }
 
+.usageTotal {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 4px 0 8px;
+}
+
+.usageTotalValue {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.usageTotalUnit {
+  font-size: 14px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.usageNote {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  padding-top: 6px;
+}
+
 .systemPrompt {
   display: flex;
   flex-direction: column;

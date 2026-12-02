@@ -27,6 +27,8 @@
   font-weight: 600;
   text-align: center;
   color: var(--dsw-alias-label-primary);
+  /* 欢迎语是装饰文案，拖拽窗口时不应被选中 */
+  user-select: none;
 }
 
 .greeting svg {
