@@ -121,6 +121,11 @@ Capacitor 用带随机后缀的临时文件 + rename，并在启动时把残留�
 5. **重试**：服务端判 file_id 失效且尚未收到内容块时，清 serverId → 退避重传 → 重发，最多 2 次。
 6. **标题**：会话无标题时带 `title: { enabled: true }`，`message_delta.title` 回写；手动改名后放弃该轮。
 7. **本轮信息**：`latestReminder`（日期、星期、地区、平台、语言）作为独立 role 进请求，并快照进回复。
+8. **后台断流恢复**：`streamReply` 捕获可恢复中断（请求 `network`、流 `interrupted`、底层响应流读取异常）时，
+   若应用在后台或刚回到前台（回前台后 60 s 内），先 flush 并落盘、等回前台，再退避重试最多 3 次：
+   已有正文或完整思考签名时把当前回复作为 `prefix` 续写，否则重发原请求；收到新事件即重置计数。
+   含服务端工具块的轮次、HTTP 错误与协议错误不自动恢复。前后台状态由 `src/utils/appState.ts` 统一维护
+   （Android 以原生 `appStateChange` 为准，浏览器用 `visibilitychange`）。
 
 ## 8. 前端状态与写入策略
 
@@ -130,7 +135,7 @@ Capacitor 用带随机后缀的临时文件 + rename，并在启动时把残留�
 - `historyEpoch` 让导入/清空期间的迟到写入与读取结果失效，避免旧数据写回。
 - 详情缓存最多 5 个会话、正文总量 6 M 字符；淘汰与删除时调用 `releaseSessionContent` 主动清空消息数组，
   断开 DOM/fiber 对长文本的引用。
-- 页面隐藏、`pagehide`、Android `appStateChange` 时先 flush 再落盘。
+- 页面隐藏、`pagehide`、Android `appStateChange` 时先 flush 再落盘；`appState.ts` 同时记录最近回到前台的时刻，供流式请求在后台断流后自动恢复判断（见 7.8）。
 
 ## 9. 外部 API
 
@@ -221,6 +226,11 @@ Android 侧只有模板生成的示例测试。
 - **F6 本机服务暴露面**：`server/` 默认只监听 `127.0.0.1`（`HOST=0.0.0.0` 可显式放开，启动时告警）；
   CORS 只对回环来源回写 `Access-Control-Allow-Origin`。
 - **F7 文档漂移**：`IMPLEMENTATION.md` 已标注为历史记录；`README.md` 补齐第三方模型、代码运行等能力。
+- **F8 手机端切后台流式中断报 Network**：新增 `src/utils/appState.ts` 统一前后台状态（Android 原生
+  `appStateChange` 优先）；`streamReply` 对后台或刚回前台时的可恢复流中断不直接报错，先 flush/落盘、
+  等回前台后退避重试，已有内容用 `prefix` 续写，最多 3 次连续重试。
+- **F9 中文加粗错配**：`prepareBoldClosers` 把成对 `**` 内侧的首尾空白移到定界符外（并跳过行内代码、
+  保留中文标点后的临时右边界标记），修复 `**text1 **和**text2 **` 把「和」解析为加粗的问题。
 
 ### 仍待处理
 

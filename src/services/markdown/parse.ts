@@ -34,15 +34,19 @@ const WHITESPACE = /\s/u
 const CURRENCY = '\uE000'
 const MONEY = /\d[\d,]*\.\d{2}/
 
+type BoldRewrite = { start: number; end: number; value: string }
+
 /**
- * CommonMark 要求 ** 的右边界前不能是空白，后不能是非标点。中文句号后的
- * ** 直接接汉字时会被判成左边界，结果它会和后面的 ** 配对，外层 A/C 的
- * 两个 ** 反而留在文本里。这里只给“中文标点后的闭合 **”补一个临时空格，
- * 让解析器按右边界处理；该空格和标记在解析后由 simplify 清掉。
+ * CommonMark 对 ** 的边界判定在中文输出里有两个坑：
+ * 1. 加粗内容首尾带空白（如 `**text1 **`）时，闭合 ** 不被认作右边界，星号留在正文里，
+ *    中间的连接词反而会和后面的定界符配成加粗；
+ * 2. 闭合 ** 前是中文标点、后直接接汉字时会被判成左边界，结果它会和后面的 ** 配对。
+ * 解析前把成对 ** 内侧的首尾空白移到定界符外，并给“中文标点后的闭合 **”补一个临时空白，
+ * 让解析器按预期配对；临时空白在解析后由 simplify 清掉。
  */
 const prepareBoldClosers = (input: string): string => {
-  const inserts: number[] = []
-  let open = false
+  const rewrites: BoldRewrite[] = []
+  let openStart: number | null = null
   let fenced = false
   let fence = ''
   let offset = 0
@@ -65,7 +69,7 @@ const prepareBoldClosers = (input: string): string => {
       continue
     }
     if (trimmed === '') {
-      open = false
+      openStart = null
       offset += line.length
       continue
     }
@@ -94,21 +98,34 @@ const prepareBoldClosers = (input: string): string => {
           slashes += 1
         }
         if (slashes % 2 === 0) {
-          if (open) {
-            const start = offset + index
-            const end = start + 2
-            const before = [...input.slice(0, start)].at(-1) ?? ''
-            const after = [...input.slice(end, end + 2)][0] ?? ''
-            if (
-              PUNCTUATION.test(before) &&
-              !WHITESPACE.test(after) &&
-              !PUNCTUATION.test(after)
-            ) {
-              inserts.push(end)
-            }
-            open = false
+          const start = offset + index
+          if (openStart === null) {
+            openStart = start
           } else {
-            open = true
+            const content = input.slice(openStart + 2, start)
+            const lead = content.match(/^\s*/)?.[0] ?? ''
+            const trail = content.match(/\s*$/)?.[0] ?? ''
+            const core = content.slice(lead.length, content.length - trail.length)
+            if (core === '') {
+              // 空内容（如 `****`）不重写，按原来的开闭交替继续扫描
+              openStart = null
+            } else {
+              const end = start + 2
+              const before = [...core].at(-1) ?? ''
+              // 尾随空白被移出后已提供右边界，无需再补临时空白
+              const after = trail ? trail[0] : ([...input.slice(end, end + 4)][0] ?? '')
+              const needsSentinel =
+                PUNCTUATION.test(before) &&
+                after !== '' &&
+                !WHITESPACE.test(after) &&
+                !PUNCTUATION.test(after)
+              rewrites.push({
+                start: openStart,
+                end,
+                value: `${lead}**${core}**${needsSentinel ? BOLD_SENTINEL : ''}${trail}`,
+              })
+              openStart = null
+            }
           }
           index += 2
           continue
@@ -119,14 +136,19 @@ const prepareBoldClosers = (input: string): string => {
     offset += line.length
   }
 
-  if (inserts.length === 0) {
+  if (rewrites.length === 0) {
     return input
   }
-  let output = input
-  for (const at of inserts.sort((left, right) => right - left)) {
-    output = output.slice(0, at) + BOLD_SENTINEL + output.slice(at)
+  let output = ''
+  let cursor = 0
+  for (const rewrite of rewrites.sort((left, right) => left.start - right.start)) {
+    if (rewrite.start < cursor) {
+      continue
+    }
+    output += input.slice(cursor, rewrite.start) + rewrite.value
+    cursor = rewrite.end
   }
-  return output
+  return output + input.slice(cursor)
 }
 
 const escapeCurrency = (input: string): string => {

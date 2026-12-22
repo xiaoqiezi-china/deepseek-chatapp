@@ -1,5 +1,11 @@
 import { create } from 'zustand'
 import { getAbortReason, throwIfAborted } from '../../utils/abort.js'
+import {
+  isAppBackground,
+  setNativeActive,
+  waitForAppActive,
+  wasRecentlyForeground,
+} from '../../utils/appState.js'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
 import type { CreateMessageRequest } from '../api/types.js'
@@ -42,6 +48,10 @@ const SESSION_CACHE_CHAR_BUDGET = 6_000_000
 const FILE_RETRY_LIMIT = 2
 /** 退避基数，第 n 次重试等待 2^n 倍；连续失败达到上限就放弃，把原始报错展示出来 */
 const FILE_RETRY_BASE_DELAY = 1000
+/** 后台断流后自动恢复的最大连续重试次数 */
+const RESUME_RETRY_LIMIT = 3
+/** 从后台回到前台后多久内的网络中断按后台断流恢复 */
+const BACKGROUND_RESUME_WINDOW = 60_000
 
 /** 阅读链接始终开启，智能搜索开关控制是否另行声明搜索工具（含边想边搜）。 */
 const serverTools = (search: boolean): CreateMessageRequest['tools'] => {
@@ -358,10 +368,17 @@ export const bindChatPersistence = () => {
     void import('@capacitor/app')
       .then(async ({ App: CapacitorApp }) => {
         const listener = await CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+          setNativeActive(isActive)
           if (!isActive) {
             save()
           }
         })
+        // 注册监听前可能已切到后台，拿一次当前原生状态校准，避免漏掉这次变化
+        void CapacitorApp.getState()
+          .then(({ isActive }) => setNativeActive(isActive))
+          .catch(() => {
+            // 读取失败时仍由后续 appStateChange 与 visibilitychange 兜底
+          })
         if (disposed) {
           void listener.remove()
         } else {
@@ -1179,6 +1196,27 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
   })
 
 /**
+ * 可自动恢复的流中断：请求建立失败（network）、未收到结束原因就断流（interrupted），
+ * 以及读取响应流时底层抛出的网络异常。HTTP 错误、协议错误不在此列。
+ */
+const isResumableInterruption = (error: unknown): boolean => {
+  if (error instanceof ApiError) {
+    return error.kind === 'network' || error.kind === 'interrupted'
+  }
+  if (!(error instanceof Error)) {
+    return false
+  }
+  if (error.name === 'AbortError') {
+    return true
+  }
+  return (
+    error.name === 'TypeError' ||
+    error.name === 'NetworkError' ||
+    /network|fetch|load failed|connection|stream/i.test(error.message)
+  )
+}
+
+/**
  * 请求并消费流：先补齐附件的 serverId，再发请求；流式增量按动画帧刷新内存，完成、失败或停止后落盘。
  * 补传失败时回复记为 upload 错误，可重试。
  * 服务端判定 file_id 失效时重新补传后重发，退避重试且次数有上限，超过则按原始报错收尾。
@@ -1192,6 +1230,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
   let reply = initial
   let frame = 0
+  let fileAttempts = 0
+  let resumeAttempts = 0
   const flush = () => {
     cancelAnimationFrame(frame)
     frame = 0
@@ -1200,7 +1240,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   streamFlushes.set(sessionId, flush)
 
   try {
-    for (let attempt = 0; ; attempt += 1) {
+    for (;;) {
       /** 附件补齐前出错属于上传失败，请求还没有发出 */
       let preparing = true
       let receivedContent = false
@@ -1237,6 +1277,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             signal: controller.signal,
             onUpdate: (next) => {
               reply = next
+              resumeAttempts = 0
               if (document.visibilityState === 'hidden') {
                 flush()
               } else {
@@ -1269,6 +1310,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         )
         const blockIndexes = new Map<number, number>()
         for await (const event of events) {
+          // 收到新事件说明连接已恢复，重新计算连续恢复次数
+          resumeAttempts = 0
           receivedContent ||= event.type === 'content_block_start'
           if (
             event.type === 'message_delta' &&
@@ -1308,11 +1351,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         // 附件失效：重新补传后重发。收到过内容块（含丢弃的客户端工具）后不自动重发。
         if (
           !thirdParty &&
-          attempt < FILE_RETRY_LIMIT &&
+          fileAttempts < FILE_RETRY_LIMIT &&
           !receivedContent &&
           reuploadInvalidatedFiles(sessionId, request, error)
         ) {
-          await waitForRetry(attempt, controller.signal)
+          await waitForRetry(fileAttempts, controller.signal)
+          fileAttempts += 1
           if (controller.signal.aborted) {
             reply = settleReply(reply, 'stopped', Date.now())
             break
@@ -1322,7 +1366,46 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         if (error instanceof ApiError && error.kind === 'interrupted' && reply.stopReason) {
           // 已收到 message_delta 的结束原因，只是缺了结尾的 message_stop
           reply = settleReply(reply, 'done', Date.now())
-        } else if (error instanceof ApiError) {
+          break
+        }
+        // 切到后台（或刚从后台回来）时系统可能掐断长连接：保留已生成内容，
+        // 回到前台后自动续写（已有正文作为前缀）或重发；含服务端工具块的轮次
+        // 不能续写，保持原报错。前台偶发的其它网络错误不进入这条恢复路径。
+        const resumable =
+          isResumableInterruption(error) &&
+          resumeAttempts < RESUME_RETRY_LIMIT &&
+          (isAppBackground() || wasRecentlyForeground(BACKGROUND_RESUME_WINDOW)) &&
+          !reply.blocks.some(
+            (block) =>
+              block.type === 'server_tool_use' ||
+              block.type === 'web_search_tool_result' ||
+              block.type === 'web_fetch_tool_result'
+          )
+        if (resumable) {
+          // 中断时可能还有未刷新的增量，先把已生成内容写入内存与磁盘
+          flush()
+          persist(sessionId)
+          if (isAppBackground() && !(await waitForAppActive(controller.signal))) {
+            reply = settleReply(reply, 'stopped', Date.now())
+            break
+          }
+          await waitForRetry(resumeAttempts, controller.signal)
+          if (controller.signal.aborted) {
+            reply = settleReply(reply, 'stopped', Date.now())
+            break
+          }
+          const hasPrefix = reply.blocks.some(
+            (block) =>
+              (block.type === 'text' && block.text.trim() !== '') ||
+              (block.type === 'thinking' && Boolean(block.signature))
+          )
+          if (hasPrefix) {
+            request = { ...request, prefix: reply }
+          }
+          resumeAttempts += 1
+          continue
+        }
+        if (error instanceof ApiError) {
           reply = settleReply(reply, 'error', Date.now(), {
             kind: error.kind,
             message: error.message,
