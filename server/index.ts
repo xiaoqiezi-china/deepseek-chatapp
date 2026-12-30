@@ -83,6 +83,7 @@ async function proxyThirdParty(req: http.IncomingMessage, res: http.ServerRespon
     url?: unknown
     apiKey?: unknown
     payload?: unknown
+    headers?: unknown
   }
   if (!isHttpUrl(body.url) || typeof body.apiKey !== 'string' || body.payload == null) {
     sendJson(res, 400, { error: { message: 'Invalid third-party proxy request' } })
@@ -96,12 +97,27 @@ async function proxyThirdParty(req: http.IncomingMessage, res: http.ServerRespon
   res.on('close', onClose)
 
   try {
+    const gatewayHeaders: Record<string, string> = {}
+    if (body.headers && typeof body.headers === 'object' && !Array.isArray(body.headers)) {
+      for (const [name, value] of Object.entries(body.headers)) {
+        const normalized = name.toLowerCase()
+        if (
+          typeof value === 'string' &&
+          (normalized === 'user-agent' ||
+            normalized === 'x-opencode-session' ||
+            normalized === 'x-opencode-client')
+        ) {
+          gatewayHeaders[normalized] = value
+        }
+      }
+    }
     const upstream = await fetch(body.url, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${body.apiKey}`,
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
+        ...gatewayHeaders,
       },
       body: JSON.stringify(body.payload),
       signal: controller.signal,

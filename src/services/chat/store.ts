@@ -1268,6 +1268,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         if (thirdParty) {
           const settings = useSettings.getState()
           reply = await streamThirdPartyReply({
+            sessionId,
             reply,
             history: prepared.history,
             question: prepared.question,

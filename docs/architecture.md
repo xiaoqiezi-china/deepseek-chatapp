@@ -150,6 +150,8 @@ Capacitor 用带随机后缀的临时文件 + rename，并在启动时把残留�
 - 第三方：Chat Completions 兼容层；图片以标准多模态 `image_url` 内容直传（常见格式且 ≤8 MiB 原样编码，
   超大或非常见格式按 2048 px 长边缩放后编码），不接触 DeepSeek `file_id`。
   DeepSeek 的 Key 仍负责联网搜索、TTS 与第三方模式下的非图片附件。
+- OpenCode Go：`opencode.ai` 请求会发送应用自身的 `User-Agent`，并把本地对话 ID 稳定编码为
+  `x-opencode-session`；Web 同源代理会原样转发该标识，未知第三方域名不会收到这些附加请求头。
 
 ## 10. 历史归档
 

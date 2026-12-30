@@ -196,6 +196,7 @@ export async function* streamChatCompletion({
   model,
   messages,
   tools,
+  sessionId,
   signal,
 }: {
   url: string
@@ -203,6 +204,7 @@ export async function* streamChatCompletion({
   model: string
   messages: ChatCompletionMessage[]
   tools: ChatCompletionTool[]
+  sessionId: string
   signal: AbortSignal
 }): AsyncGenerator<ThirdPartyStreamEvent> {
   const body: Record<string, unknown> = { model, messages, stream: true }
@@ -211,12 +213,28 @@ export async function* streamChatCompletion({
     body.tool_choice = 'auto'
   }
 
+  const isOpenCode =
+    (() => {
+      try {
+        const hostname = new URL(url).hostname.toLowerCase()
+        return hostname === 'opencode.ai' || hostname.endsWith('.opencode.ai')
+      } catch {
+        return false
+      }
+    })()
+  const gatewayHeaders: Record<string, string> = isOpenCode
+    ? {
+        'User-Agent': `Deepseek-CE/${__APP_VERSION__}`,
+        'x-opencode-session': `deepseek-ce-${encodeURIComponent(sessionId)}`,
+      }
+    : {}
   const requestInit: RequestInit = {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
+      ...gatewayHeaders,
     },
     body: JSON.stringify(body),
     signal,
@@ -242,7 +260,7 @@ export async function* streamChatCompletion({
       const response = await fetch('/api/third-party-proxy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, apiKey, payload: body }),
+        body: JSON.stringify({ url, apiKey, payload: body, headers: gatewayHeaders }),
         signal,
       })
       if (

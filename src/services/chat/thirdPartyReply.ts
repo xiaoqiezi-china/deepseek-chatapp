@@ -61,6 +61,8 @@ const WEB_SEARCH_TOOL: ChatCompletionTool = {
 }
 
 export type ThirdPartyReplyInput = {
+  /** 本地对话 ID；作为 OpenCode Go 的稳定路由与 Prompt Cache 会话标识。 */
+  sessionId: string
   reply: AssistantMessage
   history: Message[]
   question: UserMessage
@@ -252,6 +254,7 @@ const toolResultText = (
  * 直到模型不再调用工具。搜索块会同步写入回复，UI 的「搜索中」和结果列表直接复用现有渲染。
  */
 export const streamThirdPartyReply = async ({
+  sessionId,
   reply,
   history,
   question,
@@ -318,6 +321,7 @@ export const streamThirdPartyReply = async ({
       model: config.model.trim(),
       messages,
       tools: allowTools ? tools : [],
+      sessionId,
       signal,
     })) {
       if (event.type === 'text') {
