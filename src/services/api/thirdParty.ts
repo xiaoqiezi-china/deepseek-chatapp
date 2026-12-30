@@ -18,7 +18,12 @@ export type ChatCompletionContentPart =
 export type ChatCompletionMessage =
   | { role: 'system'; content: string }
   | { role: 'user'; content: string | ChatCompletionContentPart[] }
-  | { role: 'assistant'; content: string | null; tool_calls?: ChatCompletionToolCall[] }
+  | {
+      role: 'assistant'
+      content: string | null
+      reasoning_content?: string
+      tool_calls?: ChatCompletionToolCall[]
+    }
   | { role: 'tool'; tool_call_id: string; content: string }
 
 export type ChatCompletionTool = {
@@ -31,6 +36,7 @@ export type ChatCompletionTool = {
 }
 
 export type ThirdPartyStreamEvent =
+  | { type: 'reasoning'; text: string }
   | { type: 'text'; text: string }
   | { type: 'tool-calls'; calls: ChatCompletionToolCall[] }
   | { type: 'finish'; reason: string | null }
@@ -38,6 +44,8 @@ export type ThirdPartyStreamEvent =
 type StreamChoice = {
   delta?: {
     content?: unknown
+    reasoning_content?: unknown
+    reasoning?: unknown
     tool_calls?: Array<{
       index?: number
       id?: string
@@ -47,6 +55,8 @@ type StreamChoice = {
   }
   message?: {
     content?: unknown
+    reasoning_content?: unknown
+    reasoning?: unknown
     tool_calls?: Array<{
       id?: string
       function?: { name?: string; arguments?: string }
@@ -107,6 +117,11 @@ const textFromContent = (content: unknown): string => {
     .join('')
 }
 
+const reasoningFromChoice = (choice: {
+  reasoning_content?: unknown
+  reasoning?: unknown
+}): string => textFromContent(choice.reasoning_content) || textFromContent(choice.reasoning)
+
 /** 第三方 API 地址：支持填写 base URL，也支持直接填写完整的 /chat/completions 地址。 */
 export const chatCompletionsUrl = (raw: string): string => {
   const url = raw.trim().replace(/\/+$/, '')
@@ -114,6 +129,16 @@ export const chatCompletionsUrl = (raw: string): string => {
     return ''
   }
   return /\/chat\/completions$/i.test(url) ? url : `${url}/chat/completions`
+}
+
+/** 是否为 OpenCode Inference 地址；会话路由等附加协议只发给该服务。 */
+export const isOpenCodeApiUrl = (raw: string): boolean => {
+  try {
+    const hostname = new URL(raw).hostname.toLowerCase()
+    return hostname === 'opencode.ai' || hostname.endsWith('.opencode.ai')
+  } catch {
+    return false
+  }
 }
 
 const errorFromResponse = async (response: Response): Promise<ApiError> => {
@@ -170,9 +195,12 @@ const readJsonFallback = async (
   if (!choice?.message) {
     throw new ApiError('protocol', '第三方 API 没有返回 choices')
   }
-  const events: ThirdPartyStreamEvent[] = [
-    { type: 'text', text: textFromContent(choice.message.content) },
-  ]
+  const events: ThirdPartyStreamEvent[] = []
+  const reasoning = reasoningFromChoice(choice.message)
+  if (reasoning) {
+    events.push({ type: 'reasoning', text: reasoning })
+  }
+  events.push({ type: 'text', text: textFromContent(choice.message.content) })
   choice.message.tool_calls?.forEach((call, index) => {
     pending.set(index, {
       id: call.id ?? '',
@@ -197,6 +225,7 @@ export async function* streamChatCompletion({
   messages,
   tools,
   sessionId,
+  reasoningEffort,
   signal,
 }: {
   url: string
@@ -205,6 +234,8 @@ export async function* streamChatCompletion({
   messages: ChatCompletionMessage[]
   tools: ChatCompletionTool[]
   sessionId: string
+  /** 仅 OpenCode 使用；OpenAI Chat Completions 兼容字段 reasoning_effort。 */
+  reasoningEffort?: 'low' | 'high' | 'max'
   signal: AbortSignal
 }): AsyncGenerator<ThirdPartyStreamEvent> {
   const body: Record<string, unknown> = { model, messages, stream: true }
@@ -212,16 +243,11 @@ export async function* streamChatCompletion({
     body.tools = tools
     body.tool_choice = 'auto'
   }
+  const isOpenCode = isOpenCodeApiUrl(url)
+  if (isOpenCode && reasoningEffort) {
+    body.reasoning_effort = reasoningEffort
+  }
 
-  const isOpenCode =
-    (() => {
-      try {
-        const hostname = new URL(url).hostname.toLowerCase()
-        return hostname === 'opencode.ai' || hostname.endsWith('.opencode.ai')
-      } catch {
-        return false
-      }
-    })()
   const gatewayHeaders: Record<string, string> = isOpenCode
     ? {
         'User-Agent': `Deepseek-CE/${__APP_VERSION__}`,
@@ -322,6 +348,10 @@ export async function* streamChatCompletion({
     const choice = payload.choices?.[0]
     if (!choice) {
       continue
+    }
+    const reasoning = reasoningFromChoice(choice.delta ?? {})
+    if (reasoning) {
+      yield { type: 'reasoning', text: reasoning }
     }
     const text = textFromContent(choice.delta?.content)
     if (text) {

@@ -3,6 +3,7 @@ import { isWebUrl } from '../../utils/url.js'
 import { toVisionImageDataUrl } from '../../utils/visionImage.js'
 import {
   chatCompletionsUrl,
+  isOpenCodeApiUrl,
   streamChatCompletion,
   type ChatCompletionContentPart,
   type ChatCompletionMessage,
@@ -271,6 +272,7 @@ export const streamThirdPartyReply = async ({
   if (!url) {
     throw new ApiError('protocol', { key: 'thirdPartyApiUrlRequired' })
   }
+  const openCodeApi = isOpenCodeApiUrl(url)
   const googleApi = isGoogleApiUrl(url)
   if (!config.model.trim()) {
     throw new ApiError('protocol', { key: 'thirdPartyModelRequired' })
@@ -311,9 +313,28 @@ export const streamThirdPartyReply = async ({
 
   for (let round = 0; ; round += 1) {
     const allowTools = search && round < MAX_TOOL_ROUNDS
+    let thinkingBlockIndex: number | null = null
     let textBlockIndex: number | null = null
+    let reasoning = ''
     let content = ''
     let toolCalls: ChatCompletionToolCall[] = []
+
+    const closeThinking = () => {
+      if (thinkingBlockIndex === null) {
+        return
+      }
+      const blocks = [...reply.blocks]
+      const index = thinkingBlockIndex
+      const block = blocks[index]
+      thinkingBlockIndex = null
+      if (block?.type === 'thinking' && block.endedAt === undefined) {
+        blocks[index] = {
+          ...block,
+          endedAt: Date.now(),
+        }
+        update({ ...reply, status: 'streaming', blocks })
+      }
+    }
 
     for await (const event of streamChatCompletion({
       url,
@@ -322,9 +343,31 @@ export const streamThirdPartyReply = async ({
       messages,
       tools: allowTools ? tools : [],
       sessionId,
+      reasoningEffort: reply.thinking ? 'high' : undefined,
       signal,
     })) {
-      if (event.type === 'text') {
+      if (event.type === 'reasoning') {
+        reasoning += event.text
+        const blocks = [...reply.blocks]
+        const index = thinkingBlockIndex
+        const block = index === null ? undefined : blocks[index]
+        if (index !== null && block?.type === 'thinking') {
+          blocks[index] = {
+            ...block,
+            thinking: block.thinking + event.text,
+            endedAt: undefined,
+          }
+        } else {
+          thinkingBlockIndex = blocks.length
+          blocks.push({
+            type: 'thinking',
+            thinking: event.text,
+            startedAt: Date.now(),
+          })
+        }
+        update({ ...reply, status: 'streaming', blocks })
+      } else if (event.type === 'text') {
+        closeThinking()
         content += event.text
         const blocks = [...reply.blocks]
         if (textBlockIndex !== null && blocks[textBlockIndex]?.type === 'text') {
@@ -341,6 +384,7 @@ export const streamThirdPartyReply = async ({
         toolCalls = event.calls
       }
     }
+    closeThinking()
 
     if (!allowTools || toolCalls.length === 0) {
       break
@@ -349,6 +393,7 @@ export const streamThirdPartyReply = async ({
     messages.push({
       role: 'assistant',
       content: content || null,
+      ...(openCodeApi && reasoning ? { reasoning_content: reasoning } : {}),
       tool_calls: outboundToolCalls(toolCalls, googleApi),
     })
 
