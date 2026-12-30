@@ -46,7 +46,7 @@ The result is a small download, a short install and a launch that finishes in ab
 - **Replies** — streaming output, reasoning, web search, link reading with citations and read-aloud.
 - **Attachments** — upload, paste or drag images and files; take a photo, crop it, then send; voice input with a live waveform.
 - **Rendering** — Markdown, syntax highlighting, KaTeX and Mermaid.
-- **Models** — DeepSeek official models, or any third-party Chat Completions endpoint with its own key and model ID.
+- **Models** — DeepSeek official models, or third-party OpenAI Chat Completions-compatible endpoints with their own key and model ID; image attachments can be sent directly to vision models.
 - **Code** — run Python, JavaScript or CMD snippets from a code block; preview generated HTML and SVG inline.
 - **Account** — sign in with an API key, view balance and available models, change the key.
 - **System prompt** — default identity prompt or a custom one; an empty custom prompt omits the `system` field.

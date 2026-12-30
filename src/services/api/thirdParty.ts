@@ -11,8 +11,13 @@ export type ChatCompletionToolCall = {
   extra_content?: Record<string, unknown>
 }
 
+export type ChatCompletionContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string; detail?: 'auto' | 'low' | 'high' } }
+
 export type ChatCompletionMessage =
-  | { role: 'system' | 'user'; content: string }
+  | { role: 'system'; content: string }
+  | { role: 'user'; content: string | ChatCompletionContentPart[] }
   | { role: 'assistant'; content: string | null; tool_calls?: ChatCompletionToolCall[] }
   | { role: 'tool'; tool_call_id: string; content: string }
 

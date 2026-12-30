@@ -733,7 +733,12 @@ export const sendMessage = (targetSessionId: string | null) => {
   if (get().importingHistory || !get().ready) {
     return false
   }
-  const prepared = prepareDraftMessage(getDraft(targetSessionId), useUploads.getState().tasks)
+  const thirdParty = isThirdPartyModel()
+  const prepared = prepareDraftMessage(
+    getDraft(targetSessionId),
+    useUploads.getState().tasks,
+    thirdParty
+  )
   if (!prepared) {
     return false
   }
@@ -775,8 +780,8 @@ export const sendMessage = (targetSessionId: string | null) => {
     files: files.map(({ id, serverId, name, size, isImage, mimeType }) => ({
       id,
       serverId,
-      // 草稿附件已上传成功，每张图片都在上传前检查过长边，超限的已缩小。
-      imageSizeChecked: isImage,
+      // 只有真正取得 Files API file_id 的图片才标记尺寸已检查；第三方图片仍保留本地原件。
+      imageSizeChecked: isImage && serverId !== null,
       name,
       size,
       isImage,
@@ -1245,8 +1250,10 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       let preparing = true
       let receivedContent = false
       try {
-        // 第三方模型只接收文本，不把 DeepSeek Files API 的 file_id 发过去，也省掉附件补传。
-        const prepared = thirdParty ? request : await prepareFiles(sessionId, request, controller.signal)
+        // 第三方图片直接从本地原件编码发送，不经过 DeepSeek Files API，也省掉附件补传。
+        const prepared = thirdParty
+          ? request
+          : await prepareFiles(sessionId, request, controller.signal)
         preparing = false
         // 附件就绪后获取本轮信息；续写沿用原回答快照，重新生成的快照独立保存。
         const latestReminder =
@@ -1273,6 +1280,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               model: settings.thirdPartyModel,
               apiKey: settings.thirdPartyApiKey,
               searchApiKey: (settings.apiKey ?? '').trim(),
+            },
+            loadImage: async (file) => {
+              // 新消息可能仍在保存队列里；先读内存原件，刷新后或队列已释放时再读本地存储。
+              const staged = pendingFiles.get(sessionId)?.find((item) => item.id === file.id)
+              return staged?.blob ?? db.loadFile(file.id)
             },
             signal: controller.signal,
             onUpdate: (next) => {

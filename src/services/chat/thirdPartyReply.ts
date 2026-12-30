@@ -1,19 +1,22 @@
 import { ApiError } from '../api/client.js'
 import { isWebUrl } from '../../utils/url.js'
+import { toVisionImageDataUrl } from '../../utils/visionImage.js'
 import {
   chatCompletionsUrl,
   streamChatCompletion,
+  type ChatCompletionContentPart,
   type ChatCompletionMessage,
   type ChatCompletionTool,
   type ChatCompletionToolCall,
 } from '../api/thirdParty.js'
+import { getFileViewType } from '../attachments.js'
 import { searchWithDeepSeek } from '../api/webSearch.js'
 import type {
   ServerToolUseBlock,
   WebSearchResult,
   WebSearchToolResultBlock,
 } from '../api/types.js'
-import type { AssistantMessage, Message, UserMessage } from './types.js'
+import type { AssistantMessage, FileAttachment, Message, UserMessage } from './types.js'
 import { getContextRounds, getReplyText } from './reply.js'
 
 const MAX_TOOL_ROUNDS = 4
@@ -71,27 +74,97 @@ export type ThirdPartyReplyInput = {
     apiKey: string
     searchApiKey: string
   }
+  /** 读取附件本地原件；第三方图片以 data URL 随请求发送，不经过 DeepSeek Files API。 */
+  loadImage: (file: FileAttachment) => Promise<Blob | undefined>
   signal: AbortSignal
   onUpdate: (reply: AssistantMessage) => void
 }
 
-const fileNote = (files: UserMessage['files']): string =>
-  files.length > 0 ? `[附件：${files.map((file) => file.name).join('、')}，第三方模型仅接收文本]` : ''
-
-const userContent = (message: UserMessage): string =>
-  [message.content.trim(), fileNote(message.files)].filter(Boolean).join('\n\n')
-
 const assistantContent = (message: AssistantMessage): string => getReplyText(message).trim()
 
-/** 把本地会话转换成 Chat Completions 的纯文本上下文；第三方模型不接触 DeepSeek file_id。 */
-const toMessages = ({
+/**
+ * 把本地会话转换成 Chat Completions 上下文。
+ * 图片从本地原件编码成标准 image_url；非图片附件和缺少原件的图片保留文字说明。
+ */
+const toMessages = async ({
   history,
   question,
   prefix,
   systemPrompt,
   latestReminder,
-}: Pick<ThirdPartyReplyInput, 'history' | 'question' | 'prefix' | 'systemPrompt' | 'latestReminder'>): ChatCompletionMessage[] => {
+  loadImage,
+  signal,
+}: Pick<
+  ThirdPartyReplyInput,
+  'history' | 'question' | 'prefix' | 'systemPrompt' | 'latestReminder' | 'loadImage' | 'signal'
+>): Promise<ChatCompletionMessage[]> => {
   const messages: ChatCompletionMessage[] = []
+  const imageUrls = new Map<string, Promise<string | null>>()
+  const imageUrl = (file: FileAttachment): Promise<string | null> => {
+    const loaded = imageUrls.get(file.id)
+    if (loaded) {
+      return loaded
+    }
+    const pending = loadImage(file)
+      .then((blob) =>
+        blob
+          ? toVisionImageDataUrl(
+              blob,
+              blob.type || file.mimeType || getFileViewType(file.name),
+              signal
+            )
+          : null
+      )
+      .catch((error: unknown) => {
+        if (signal.aborted) {
+          throw error
+        }
+        return null
+      })
+    imageUrls.set(file.id, pending)
+    return pending
+  }
+  const userContent = async (
+    message: UserMessage,
+    strictImages = false
+  ): Promise<string | ChatCompletionContentPart[]> => {
+    const parts: ChatCompletionContentPart[] = []
+    const text = message.content.trim()
+    if (text) {
+      parts.push({ type: 'text', text })
+    }
+    let hasImage = false
+    for (const file of message.files) {
+      if (!file.isImage) {
+        parts.push({
+          type: 'text',
+          text: `[附件：${file.name}，第三方模型仅支持图片附件]`,
+        })
+        continue
+      }
+      const url = await imageUrl(file)
+      if (url) {
+        parts.push({ type: 'image_url', image_url: { url, detail: 'auto' } })
+        hasImage = true
+      } else if (strictImages) {
+        throw new ApiError('protocol', {
+          key: 'thirdPartyImageUnavailable',
+          params: { name: file.name },
+        })
+      } else {
+        parts.push({
+          type: 'text',
+          text: `[图片附件：${file.name}，无法读取或转换本地原件]`,
+        })
+      }
+    }
+    if (parts.length === 0) {
+      return '（用户发送了附件）'
+    }
+    return hasImage
+      ? parts
+      : parts.map((part) => (part.type === 'text' ? part.text : '')).join('\n\n')
+  }
   if (systemPrompt) {
     messages.push({ role: 'system', content: systemPrompt })
   }
@@ -111,17 +184,17 @@ const toMessages = ({
     })
   }
   for (const [user, reply] of getContextRounds(history)) {
-    const content = userContent(user)
+    const content = await userContent(user)
     const answer = assistantContent(reply)
-    if (!content && !answer) {
+    if (content.length === 0 && !answer) {
       continue
     }
-    messages.push({ role: 'user', content: content || '（用户发送了附件）' })
+    messages.push({ role: 'user', content })
     if (answer) {
       messages.push({ role: 'assistant', content: answer })
     }
   }
-  messages.push({ role: 'user', content: userContent(question) || '（用户发送了附件）' })
+  messages.push({ role: 'user', content: await userContent(question, true) })
   if (prefix?.prefix) {
     const content = assistantContent(prefix)
     if (content) {
@@ -187,6 +260,7 @@ export const streamThirdPartyReply = async ({
   latestReminder,
   systemPrompt,
   config,
+  loadImage,
   signal,
   onUpdate,
 }: ThirdPartyReplyInput): Promise<AssistantMessage> => {
@@ -205,7 +279,15 @@ export const streamThirdPartyReply = async ({
     throw new ApiError('protocol', { key: 'thirdPartySearchKeyRequired' })
   }
 
-  const messages = toMessages({ history, question, prefix, systemPrompt, latestReminder })
+  const messages = await toMessages({
+    history,
+    question,
+    prefix,
+    systemPrompt,
+    latestReminder,
+    loadImage,
+    signal,
+  })
   const tools = search ? [WEB_SEARCH_TOOL] : []
   const citationIndexes = new Map<string, number>()
   let nextCitation = 0

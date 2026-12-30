@@ -207,7 +207,7 @@ export const zh = {
   accountLogin: '登录',
   accountLoginTitle: '登录 DeepSeek',
   accountLoginDescription:
-    '填写 DeepSeek API Key 后可使用 DeepSeek 模型对话、联网搜索、朗读、语音输入和附件上传；第三方模型纯文本对话无需填写。密钥仅保存在你的设备上。',
+    '填写 DeepSeek API Key 后可使用 DeepSeek 模型对话、联网搜索、朗读、语音输入和文件附件；第三方模型的文本与图片对话无需填写。密钥仅保存在你的设备上。',
   accountApiKeyLabel: 'API Key',
   accountApiKeyPlaceholder: '请输入 API Key',
   accountLoginButton: '登录并查看账户',
@@ -233,7 +233,8 @@ export const zh = {
   deepSeekKeyRequiredSearch: '联网搜索使用 DeepSeek API，请先填写 DeepSeek API Key。',
   deepSeekKeyRequiredTts: '朗读使用 DeepSeek TTS，请先填写 DeepSeek API Key。',
   deepSeekKeyRequiredVoice: '语音输入使用 DeepSeek 语音识别，请先填写 DeepSeek API Key。',
-  deepSeekKeyRequiredAttachment: '附件上传使用 DeepSeek Files API，请先填写 DeepSeek API Key。',
+  deepSeekKeyRequiredAttachment:
+    '当前附件需使用 DeepSeek Files API（DeepSeek 模式图片或第三方模式非图片附件），请先填写 DeepSeek API Key。',
   accountRetry: '重新登录',
   // 系统提示词
   systemPromptLabel: '系统提示词',
@@ -265,11 +266,12 @@ export const zh = {
   settingsThirdPartyApiKey: 'API Key',
   settingsThirdPartyApiKeyPlaceholder: '请输入第三方 API Key',
   settingsThirdPartyHint:
-    '仅支持自定义文本生成与推理模型 API，网络搜索、TTS、语音输入、附件上传等仍使用 DeepSeek API，仅在用到这些功能时需要在账户处填写 DeepSeek API Key，且部分功能将会单独计费（由 DS 官方收费）。已兼容gemini,更多兼容需求前往仓库提交issues。',
+    '支持自定义 OpenAI Chat Completions 兼容的文本、推理与视觉模型。第三方图片附件会直接从本机随请求发送，不经过 DeepSeek Files API，无需填写 DeepSeek API Key；所选模型需支持图片输入。网络搜索、TTS、语音输入和非图片附件仍使用 DeepSeek API。已兼容 Gemini，更多兼容需求请前往仓库提交 issue。',
   thirdPartyApiUrlRequired: '请先在设置中填写第三方 API 地址',
   thirdPartyModelRequired: '请先在设置中填写第三方模型 ID',
   thirdPartyApiKeyRequired: '请先在设置中填写第三方 API Key',
   thirdPartySearchKeyRequired: '使用第三方模型时联网搜索需要 DeepSeek API Key，请先在账户处填写',
+  thirdPartyImageUnavailable: '无法读取或转换图片附件“{name}”，请删除后重新选择图片再试。',
   greetingChat1: '你好，让我们开始聊天吧',
   greetingChat2: '欢迎回来，随时开始吧',
   greetingChat3: '你好，我能帮什么忙吗？',

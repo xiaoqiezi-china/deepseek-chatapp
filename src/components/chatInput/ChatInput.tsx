@@ -6,12 +6,13 @@ import {
   IconStopFill16,
   IconThinkOutline14,
 } from '../base/icons.js'
-import { setSearch, setThinking, useSettings } from '../../services/settings.js'
+import { isThirdPartyModel, setSearch, setThinking, useSettings } from '../../services/settings.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
 import {
   addDraftFiles,
   EMPTY_DRAFT,
+  ensureDraftUploads,
   getDraft,
   prepareDraftMessage,
   removeDraftAttachment,
@@ -21,10 +22,10 @@ import {
 } from '../../services/chat/drafts.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { Tooltip } from '../base/Tooltip.js'
-import { ensureCanSend, requireDeepSeekKey } from '../account/accountState.js'
+import { ensureCanSend, hasDeepSeekKey, requireDeepSeekKey } from '../account/accountState.js'
 import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
-import { useUploads } from '../../services/attachments.js'
+import { isImage, resolveMimeType, useUploads } from '../../services/attachments.js'
 import { DraftAttachments } from './DraftAttachments.js'
 import { AddButton } from './AddButton.js'
 import { ImageEditor } from '../attachments/ImageEditor.js'
@@ -45,7 +46,11 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const draft = useDrafts((state) => state.drafts.get(sessionId) ?? EMPTY_DRAFT)
   const { text, attachments } = draft
   const setText = (value: string) => setDraftText(sessionId, value)
-  const draftReady = useUploads((state) => prepareDraftMessage(draft, state.tasks) !== null)
+  const thirdParty = useSettings((state) => state.modelSource === 'third-party')
+  const apiKey = useSettings((state) => state.apiKey ?? '')
+  const draftReady = useUploads(
+    (state) => prepareDraftMessage(draft, state.tasks, thirdParty) !== null
+  )
   const streaming = useChatStore(
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
   )
@@ -56,6 +61,13 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const [photo, setPhoto] = useState<File | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    // 第三方图片不需要上传；若带着草稿切回 DeepSeek 且已有 Key，立即补建 Files API 上传任务。
+    if (!thirdParty && apiKey.trim() && attachments.length > 0) {
+      ensureDraftUploads(sessionId, apiKey)
+    }
+  }, [apiKey, attachments, sessionId, thirdParty])
 
   useLayoutEffect(() => {
     const toggles = togglesRef.current
@@ -75,10 +87,34 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   }, [t])
 
   const acceptFiles = (files: File[]) => {
-    if (files.length === 0 || useChatStore.getState().importingHistory || !requireDeepSeekKey('attachment')) {
+    if (files.length === 0 || useChatStore.getState().importingHistory) {
       return
     }
-    const error = addDraftFiles(sessionId, files, useSettings.getState().apiKey ?? '')
+    const thirdPartyModel = isThirdPartyModel()
+    if (!hasDeepSeekKey()) {
+      if (thirdPartyModel) {
+        const images = files.filter((file) => isImage(resolveMimeType(file)))
+        const others = files.filter((file) => !isImage(resolveMimeType(file)))
+        if (images.length > 0) {
+          const error = addDraftFiles(sessionId, images, '', false)
+          if (error) {
+            showToast(error)
+          }
+        }
+        if (others.length > 0) {
+          requireDeepSeekKey('attachment')
+        }
+        return
+      }
+      requireDeepSeekKey('attachment')
+      return
+    }
+    const error = addDraftFiles(
+      sessionId,
+      files,
+      useSettings.getState().apiKey ?? '',
+      !thirdPartyModel
+    )
     if (error) {
       showToast(error)
     }
@@ -136,7 +172,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     if (
       useChatStore.getState().importingHistory ||
       voice.status !== 'idle' ||
-      !prepareDraftMessage(getDraft(sessionId), useUploads.getState().tasks)
+      !prepareDraftMessage(getDraft(sessionId), useUploads.getState().tasks, thirdParty)
     ) {
       return
     }
@@ -263,7 +299,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           />
           <AddButton
             disabled={importingHistory}
-            beforeOpen={() => requireDeepSeekKey('attachment')}
+            beforeOpen={() => thirdParty || requireDeepSeekKey('attachment')}
             onFiles={(files) => {
               // 单张图片先进编辑器；多选文件与文档直接加入草稿
               if (files.length === 1 && files[0].type.startsWith('image/')) {

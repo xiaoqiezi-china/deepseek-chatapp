@@ -111,8 +111,10 @@ Capacitor 用带随机后缀的临时文件 + rename，并在启动时把残留�
 `sendMessage | editMessage | regenerateReply | continueReply | retryUpload`
 → `streamReply(sessionId, reply, { history, question, prefix? })`
 
-1. **准备附件**：旧图长边检查（`imageSizeChecked`）→ 本轮提问并行补 serverId（任一失败即整轮 upload 错误）
-→ 历史轮次串行尽力补传（失败静默跳过）。每步后用会话里的最新消息刷新请求快照。
+1. **准备附件**：DeepSeek 模式先做旧图长边检查（`imageSizeChecked`）→ 本轮提问并行补 serverId
+   （任一失败即整轮 upload 错误）→ 历史轮次串行尽力补传（失败静默跳过）；第三方模式不调用 Files API，
+   图片在请求时读取本地原件并编码为 `image_url` 的 data URL，非图片附件仍仅作为文件说明进入上下文。
+   每步后用会话里的最新消息刷新请求快照。
 2. **请求**：DeepSeek 走 `/anthropic/v1/messages`（SSE）；第三方模型走 `streamThirdPartyReply`，
    本地保存为同一套 `blocks` 结构。
 3. **合并**：`applyEvent` 按本次请求的临时索引表累积；`requestAnimationFrame` 合帧刷新，
@@ -145,7 +147,9 @@ Capacitor 用带随机后缀的临时文件 + rename，并在启动时把残留�
   PDF/Word/PPT 用 `rich_layout_recognition`，其余用 `user_data`（两者体积上限不同）。
 - 账号：`GET /models`（校验 Key）、`GET /user/balance`。
 - 语音：`POST /v1/tools/asr`（WAV/Ogg，≤120 s、≤8 MiB）、`POST /v1/tools/tts`（裸 PCM 24 kHz）。
-- 第三方：Chat Completions 兼容层，DeepSeek 的 Key 仍然负责联网搜索与 TTS。
+- 第三方：Chat Completions 兼容层；图片以标准多模态 `image_url` 内容直传（常见格式且 ≤8 MiB 原样编码，
+  超大或非常见格式按 2048 px 长边缩放后编码），不接触 DeepSeek `file_id`。
+  DeepSeek 的 Key 仍负责联网搜索、TTS 与第三方模式下的非图片附件。
 
 ## 10. 历史归档
 

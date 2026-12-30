@@ -6,6 +6,7 @@ import {
   isImage,
   resolveMimeType,
   uploadAttachment,
+  useUploads,
   validateFiles,
   type UploadTask,
 } from '../attachments.js'
@@ -60,7 +61,8 @@ const upload = (attachment: DraftAttachment, apiKey: string) => {
 export const addDraftFiles = (
   sessionId: string | null,
   files: File[],
-  apiKey: string
+  apiKey: string,
+  uploadImages = true
 ): TranslationMessage | null => {
   if (files.length === 0) {
     return null
@@ -77,8 +79,22 @@ export const addDraftFiles = (
     })
   )
   updateDraft(sessionId, (draft) => ({ ...draft, attachments: [...draft.attachments, ...added] }))
-  added.forEach((attachment) => upload(attachment, apiKey))
+  added.forEach((attachment) => {
+    if (!attachment.isImage || uploadImages) {
+      upload(attachment, apiKey)
+    }
+  })
   return null
+}
+
+/** 切回需要 DeepSeek Files API 的模型后，为没有上传任务的图片补建任务。 */
+export const ensureDraftUploads = (sessionId: string | null, apiKey: string) => {
+  const tasks = useUploads.getState().tasks
+  for (const attachment of getDraft(sessionId).attachments) {
+    if (!Object.hasOwn(tasks, attachment.id)) {
+      upload(attachment, apiKey)
+    }
+  }
 }
 
 export const retryDraftAttachment = (
@@ -92,21 +108,29 @@ export const retryDraftAttachment = (
   }
 }
 
-/** 发送按钮和实际提交共用规则：有内容，且全部附件已上传成功。 */
-export const prepareDraftMessage = (draft: Draft, tasks: Record<string, UploadTask>) => {
+/**
+ * 发送按钮和实际提交共用规则。
+ * 第三方模型的图片直接读取本地原件，不要求 DeepSeek serverId；其余附件仍须上传成功。
+ */
+export const prepareDraftMessage = (
+  draft: Draft,
+  tasks: Record<string, UploadTask>,
+  thirdParty = false
+) => {
   const text = draft.text.trim()
   if (!text && draft.attachments.length === 0) {
     return null
   }
-  const files: (FileAttachment & { serverId: string; blob: Blob })[] = []
+  const files: (FileAttachment & { blob: Blob })[] = []
   for (const attachment of draft.attachments) {
     const task = tasks[attachment.id]
-    if (task?.status !== 'done' || !task.serverId) {
+    const localImage = thirdParty && attachment.isImage
+    if (!localImage && (task?.status !== 'done' || !task.serverId)) {
       return null
     }
     files.push({
       id: attachment.id,
-      serverId: task.serverId,
+      serverId: task?.status === 'done' ? task.serverId : null,
       name: attachment.file.name,
       size: attachment.file.size,
       isImage: attachment.isImage,

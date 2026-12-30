@@ -48,7 +48,7 @@ Deepseek CE 是基于 DeepSeek 开源 [chat-demo](https://github.com/deepseek-ai
 - **回答能力**：流式输出、深度思考、智能搜索、链接阅读与来源引用、回复朗读。
 - **附件**：上传、粘贴、拖拽图片和文件；拍照后可直接裁剪再发送；语音输入带实时频谱。
 - **渲染**：Markdown、代码高亮、KaTeX 公式、Mermaid 图表。
-- **模型**：使用 DeepSeek 官方模型，或接入任意第三方 Chat Completions 服务（自带地址、模型与密钥）。
+- **模型**：使用 DeepSeek 官方模型，或接入第三方 OpenAI Chat Completions 兼容服务（自带地址、模型与密钥）；支持视觉模型的图片附件直传。
 - **代码**：在代码块中直接运行 Python / JavaScript / CMD，并预览生成的 HTML 与 SVG。
 - **账号管理**：输入 API Key 登录，查看账户余额与可用模型，随时更换密钥。
 - **系统提示词**：可选默认身份提示词或自定义内容；自定义留空时不发送 `system` 字段。

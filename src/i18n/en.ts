@@ -218,7 +218,7 @@ export const en = {
   accountLogin: 'Sign in',
   accountLoginTitle: 'Sign in to DeepSeek',
   accountLoginDescription:
-    'Add a DeepSeek API Key to use DeepSeek models, web search, read-aloud, voice input, and file attachments. Plain-text chat with third-party models does not require one. Your key stays on your device.',
+    'Add a DeepSeek API Key to use DeepSeek models, web search, read-aloud, voice input, and non-image files. Text and image chat with third-party models does not require one. Your key stays on your device.',
   accountApiKeyLabel: 'API Key',
   accountApiKeyPlaceholder: 'Enter your API Key',
   accountLoginButton: 'Sign in & view account',
@@ -245,7 +245,7 @@ export const en = {
   deepSeekKeyRequiredTts: 'Read-aloud uses DeepSeek TTS. Please add a DeepSeek API Key first.',
   deepSeekKeyRequiredVoice: 'Voice input uses DeepSeek speech recognition. Please add a DeepSeek API Key first.',
   deepSeekKeyRequiredAttachment:
-    'File attachments use the DeepSeek Files API. Please add a DeepSeek API Key first.',
+    'This attachment uses the DeepSeek Files API (images in DeepSeek mode or non-image files in third-party mode). Please add a DeepSeek API Key first.',
   accountRetry: 'Sign in again',
   // System prompt
   systemPromptLabel: 'System prompt',
@@ -277,12 +277,14 @@ export const en = {
   settingsThirdPartyApiKey: 'API Key',
   settingsThirdPartyApiKeyPlaceholder: 'Enter the third-party API Key',
   settingsThirdPartyHint:
-    'Only custom text generation and reasoning model APIs are supported. Web search, TTS, voice input, and file attachments still use the DeepSeek API; a DeepSeek API Key is only required when using those features. Some features are billed separately by DeepSeek. Gemini is supported; for more compatibility requests, open an issue in the repository.',
+    'Supports custom OpenAI Chat Completions-compatible text, reasoning, and vision models. Images for third-party models are sent directly from this device with the request, never through the DeepSeek Files API, and do not require a DeepSeek API Key. The selected model must support image input. Web search, TTS, voice input, and non-image attachments still use the DeepSeek API. Gemini is supported; for more compatibility requests, open an issue in the repository.',
   thirdPartyApiUrlRequired: 'Fill in the third-party API URL in Settings first',
   thirdPartyModelRequired: 'Fill in the third-party model ID in Settings first',
   thirdPartyApiKeyRequired: 'Fill in the third-party API Key in Settings first',
   thirdPartySearchKeyRequired:
     'Web search with a third-party model requires a DeepSeek API Key. Add one in Account first.',
+  thirdPartyImageUnavailable:
+    'Could not read or convert image attachment “{name}”. Remove it, choose the image again, and retry.',
   greetingChat1: "Hi, let's start chatting",
   greetingChat2: 'Welcome back, jump right in',
   greetingChat3: 'Hi, what can I help you with?',
