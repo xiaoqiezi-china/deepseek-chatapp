@@ -235,7 +235,7 @@ export async function* streamChatCompletion({
   tools: ChatCompletionTool[]
   sessionId: string
   /** 仅 OpenCode 使用；OpenAI Chat Completions 兼容字段 reasoning_effort。 */
-  reasoningEffort?: 'low' | 'high' | 'max'
+  reasoningEffort?: 'none' | 'low' | 'high' | 'max'
   signal: AbortSignal
 }): AsyncGenerator<ThirdPartyStreamEvent> {
   const body: Record<string, unknown> = { model, messages, stream: true }

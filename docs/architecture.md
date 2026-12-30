@@ -152,8 +152,9 @@ Capacitor 用带随机后缀的临时文件 + rename，并在启动时把残留�
   DeepSeek 的 Key 仍负责联网搜索、TTS 与第三方模式下的非图片附件。
 - OpenCode Go：`opencode.ai` 请求会发送应用自身的 `User-Agent`，并把本地对话 ID 稳定编码为
   `x-opencode-session`；Web 同源代理会原样转发该标识，未知第三方域名不会收到这些附加请求头。
-  开启深度思考时以 `reasoning_effort: high` 请求推理；流中的 `reasoning_content`（及通用
-  `reasoning`）会保存为 `thinking` 块并复用现有思考面板，工具续轮会回传本轮推理内容。
+  开启深度思考时以 `reasoning_effort: high` 请求推理，关闭时明确发送 `none`；流中的
+  `reasoning_content`（及通用 `reasoning`）在开启时会保存为 `thinking` 块并复用现有思考面板，
+  关闭时即使服务仍返回也不展示或保存。工具续轮会回传本轮推理内容。
 
 ## 10. 历史归档
 

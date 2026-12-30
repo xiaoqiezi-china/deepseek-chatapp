@@ -343,11 +343,15 @@ export const streamThirdPartyReply = async ({
       messages,
       tools: allowTools ? tools : [],
       sessionId,
-      reasoningEffort: reply.thinking ? 'high' : undefined,
+      reasoningEffort: reply.thinking ? 'high' : 'none',
       signal,
     })) {
       if (event.type === 'reasoning') {
         reasoning += event.text
+        // 部分兼容服务即使忽略关闭参数也会返回推理字段；界面仍须遵守本轮思考开关。
+        if (!reply.thinking) {
+          continue
+        }
         const blocks = [...reply.blocks]
         const index = thinkingBlockIndex
         const block = index === null ? undefined : blocks[index]
